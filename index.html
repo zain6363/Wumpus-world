@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wumpus World — Knowledge-Based Pathfinding Agent</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">⬡</div>
+    Wumpus World
+    <span>/ Knowledge-Based Agent</span>
+  </div>
+  <div class="header-badge">Propositional Logic · Resolution Refutation</div>
+</header>
+
+<div class="app">
+  <!-- ─── LEFT SIDEBAR ─── -->
+  <div class="sidebar-left">
+    <div class="panel">
+      <div class="panel-title">Environment Setup</div>
+      <div class="control-row">
+        <div class="control-label">Grid Size (Rows × Cols)</div>
+        <div class="control-input">
+          <input type="number" id="rows-input" value="4" min="3" max="8">
+          <span style="color:var(--text3)">×</span>
+          <input type="number" id="cols-input" value="4" min="3" max="8">
+        </div>
+      </div>
+      <div class="control-row">
+        <div class="control-label">Pit Probability</div>
+        <div class="speed-row">
+          <input type="range" id="pit-prob" min="10" max="40" value="20" step="5">
+          <span id="pit-prob-val">20%</span>
+        </div>
+      </div>
+      <button class="btn btn-primary" onclick="initGame()">▶ New Episode</button>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Agent Controls</div>
+      <div class="control-row">
+        <div class="control-label">Speed (ms/step)</div>
+        <div class="speed-row">
+          <input type="range" id="speed-slider" min="100" max="2000" value="600" step="100">
+          <span id="speed-val">600</span>
+        </div>
+      </div>
+      <button class="btn btn-primary" id="run-btn" onclick="toggleRun()">▶ Run Agent</button>
+      <button class="btn" onclick="stepAgent()">→ Step Once</button>
+      <button class="btn btn-danger" onclick="resetAgent()">↺ Reset Agent</button>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Active Percepts</div>
+      <div class="percept-list" id="percept-display">
+        <div class="percept-item" id="p-stench">
+          <div class="percept-dot"></div> Stench (¬W)
+        </div>
+        <div class="percept-item" id="p-breeze">
+          <div class="percept-dot"></div> Breeze (¬P)
+        </div>
+        <div class="percept-item" id="p-glitter">
+          <div class="percept-dot"></div> Glitter (Gold)
+        </div>
+        <div class="percept-item" id="p-bump">
+          <div class="percept-dot"></div> Bump
+        </div>
+        <div class="percept-item" id="p-scream">
+          <div class="percept-dot"></div> Scream
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Legend</div>
+      <div class="legend">
+        <div class="legend-item">
+          <div class="legend-swatch" style="background:rgba(79,142,247,0.18);border:1px solid var(--accent)"></div>
+          Agent
+        </div>
+        <div class="legend-item">
+          <div class="legend-swatch" style="background:var(--green-bg);border:1px solid rgba(45,202,115,0.3)"></div>
+          KB-Safe
+        </div>
+        <div class="legend-item">
+          <div class="legend-swatch" style="background:var(--red-bg);border:1px solid rgba(232,85,85,0.3)"></div>
+          Danger
+        </div>
+        <div class="legend-item">
+          <div class="legend-swatch" style="background:var(--amber-bg);border:1px solid rgba(240,160,48,0.3)"></div>
+          Possible
+        </div>
+        <div class="legend-item">
+          <div class="legend-swatch" style="background:var(--visited);border:1px solid rgba(79,142,247,0.2)"></div>
+          Visited
+        </div>
+        <div class="legend-item">
+          <div class="legend-swatch" style="background:var(--unknown)"></div>
+          Unknown
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── CENTER GRID ─── -->
+  <div class="grid-wrapper">
+    <div id="status-bar">Initialize a new episode to begin.</div>
+    <div id="grid-container">
+      <div id="grid"></div>
+    </div>
+  </div>
+
+  <!-- ─── RIGHT SIDEBAR ─── -->
+  <div class="sidebar-right">
+    <div class="panel">
+      <div class="panel-title">Real-Time Metrics</div>
+      <div class="metrics-grid">
+        <div class="metric-card">
+          <span class="metric-value" id="m-steps">0</span>
+          <div class="metric-label">Agent Steps</div>
+        </div>
+        <div class="metric-card">
+          <span class="metric-value amber" id="m-infer">0</span>
+          <div class="metric-label">Inference Steps</div>
+        </div>
+        <div class="metric-card">
+          <span class="metric-value green" id="m-safe">0</span>
+          <div class="metric-label">Safe Cells</div>
+        </div>
+        <div class="metric-card">
+          <span class="metric-value red" id="m-danger">0</span>
+          <div class="metric-label">Dangers Found</div>
+        </div>
+        <div class="metric-card">
+          <span class="metric-value" id="m-kb">0</span>
+          <div class="metric-label">KB Clauses</div>
+        </div>
+        <div class="metric-card">
+          <span class="metric-value" id="m-visited">0</span>
+          <div class="metric-label">Cells Visited</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Knowledge Base (TELL / ASK)</div>
+      <div class="kb-log" id="kb-log">
+        <div class="kb-entry info">KB initialized. Awaiting episode start...</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Resolution Refutation Steps</div>
+      <div class="step-log" id="step-log">
+        <div class="step-entry">Resolution engine ready.</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">KB Clause Viewer</div>
+      <div id="kb-viewer" style="font-family:var(--mono);font-size:0.65rem;color:var(--text3);max-height:120px;overflow-y:auto;line-height:1.7;">
+        No clauses yet.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal -->
+<div id="modal-overlay">
+  <div class="modal" id="modal">
+    <h2 id="modal-title">Game Over</h2>
+    <p id="modal-msg">The agent has terminated.</p>
+    <div class="modal-stats" id="modal-stats"></div>
+    <button class="btn btn-primary" onclick="closeModal();initGame()">New Episode</button>
+    <button class="btn" onclick="closeModal()" style="margin-top:6px">Close</button>
+  </div>
+</div>
+
+<script src="script.js"> </script>
+</body>
+</html>
